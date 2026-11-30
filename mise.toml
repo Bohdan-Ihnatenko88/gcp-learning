@@ -40,3 +40,7 @@ run = [
   "tflint --recursive --config {{config_root}}/.tflint.hcl --format compact",
   "trivy config --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore .",
 ]
+
+[tasks.verify]
+description = "Read-only check of everything the stacks create; --e2e also connects to Cloud SQL"
+run = "scripts/verify.sh"

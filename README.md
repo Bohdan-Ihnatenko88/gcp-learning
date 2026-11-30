@@ -64,6 +64,12 @@ flowchart TD
 
 Red: applied by an admin locally. Blue: applied by CI. Dashed: next course modules.
 
+## Checking what was created
+
+[`scripts/verify.sh`](scripts/verify.sh) (`mise run verify`) checks every resource with
+`gcloud`, read-only: APIs, IAM, network, PSA, NAT, firewall, Cloud SQL settings, the bastion.
+`--e2e` also signs in to the bastion through IAP and runs `psql`.
+
 ## Connecting to Cloud SQL
 
 The database has only a private IP. Access goes through the bastion VM:
