@@ -33,6 +33,7 @@ fail=0
 ok()      { printf '  \033[32m✔\033[0m %s\n' "$1"; pass=$((pass + 1)); }
 bad()     { printf '  \033[31m✘\033[0m %s\n' "$1"; fail=$((fail + 1)); }
 section() { printf '\n\033[1m%s\033[0m\n' "$1"; }
+skip()    { printf '  \033[33m-\033[0m %s\n' "$1"; }
 
 # check "<description>" <command...>: passes when the command succeeds
 check() {
@@ -64,7 +65,8 @@ done
 policy=$(g projects get-iam-policy "$PROJECT" --format=json)
 has_role() { jq -e --arg r "$1" --arg m "$2" '.bindings[] | select(.role == $r) | .members[] | select(. == $m)' <<<"$policy" >/dev/null; }
 
-for role in roles/cloudsql.client roles/cloudsql.instanceUser roles/logging.logWriter roles/monitoring.metricWriter; do
+for role in roles/cloudsql.client roles/cloudsql.instanceUser roles/alloydb.client roles/alloydb.databaseUser \
+  roles/datastore.user roles/logging.logWriter roles/monitoring.metricWriter; do
   if has_role "$role" "serviceAccount:$BASTION_SA"; then ok "db-bastion has $role"; else bad "db-bastion missing $role"; fi
 done
 for role in roles/compute.networkAdmin roles/compute.securityAdmin roles/cloudsql.admin; do
@@ -159,6 +161,61 @@ else
   else
     bad "startup script does not use the real connection name (mock from the first plan?)"
   fi
+fi
+
+# --- Optional databases (deploy switch) ------------------------------------------
+section "AlloyDB (module-3)"
+alloy=$(g alloydb clusters describe learning-alloydb --region "$REGION" --format=json)
+if [[ -z "$alloy" ]]; then
+  skip "not deployed (deploy = false)"
+else
+  expect "cluster state" "READY" "$(jq -r '.state' <<<"$alloy")"
+  expect "attached to VPC" "$NETWORK" "$(jq -r '.networkConfig.network | split("/") | last' <<<"$alloy")"
+  expect "continuous backup (PITR)" "true" "$(jq -r '.continuousBackupConfig.enabled' <<<"$alloy")"
+  instances=$(g alloydb instances list --cluster learning-alloydb --region "$REGION" --format=json)
+  expect "primary state" "READY" "$(jq -r '.[] | select(.instanceType == "PRIMARY") | .state' <<<"$instances")"
+  expect "read pool state" "READY" "$(jq -r '.[] | select(.instanceType == "READ_POOL") | .state' <<<"$instances")"
+  expect "no public IP" "" "$(jq -r '[.[] | .publicIpAddress // empty] | join(",")' <<<"$instances")"
+fi
+
+section "Memorystore (module-5)"
+redis=$(g redis instances describe learning-redis --region "$REGION" --format=json)
+if [[ -z "$redis" ]]; then
+  skip "Redis not deployed (deploy = false)"
+else
+  expect "Redis state" "READY" "$(jq -r '.state' <<<"$redis")"
+  expect "Redis via PSA" "PRIVATE_SERVICE_ACCESS" "$(jq -r '.connectMode' <<<"$redis")"
+  expect "Redis AUTH" "true" "$(jq -r '.authEnabled' <<<"$redis")"
+  expect "Redis TLS" "SERVER_AUTHENTICATION" "$(jq -r '.transitEncryptionMode' <<<"$redis")"
+  expect "Redis AUTH secret has an enabled version" "ENABLED" \
+    "$(g secrets versions list learning-redis-auth --filter='state=ENABLED' --limit=1 --format='value(state)' | tr '[:lower:]' '[:upper:]')"
+fi
+memcached=$(g memcache instances describe learning-memcached --region "$REGION" --format=json)
+if [[ -z "$memcached" ]]; then
+  skip "Memcached not deployed (deploy = false)"
+else
+  expect "Memcached state" "READY" "$(jq -r '.state' <<<"$memcached")"
+  expect "Memcached network" "$NETWORK" "$(jq -r '.authorizedNetwork | split("/") | last' <<<"$memcached")"
+fi
+
+section "Spanner and Firestore (module-6)"
+spanner=$(g spanner instances describe learning-spanner --format=json)
+if [[ -z "$spanner" ]]; then
+  skip "Spanner not deployed (deploy = false)"
+else
+  expect "Spanner state" "READY" "$(jq -r '.state' <<<"$spanner")"
+  check "Spanner database bets exists" g spanner databases describe bets --instance learning-spanner
+fi
+fs=$(g firestore databases describe --database='(default)' --format=json)
+if [[ -z "$fs" ]]; then
+  bad "Firestore (default) database missing"
+else
+  expect "Firestore Native mode" "FIRESTORE_NATIVE" "$(jq -r '.type' <<<"$fs")"
+  expect "Firestore PITR" "POINT_IN_TIME_RECOVERY_ENABLED" "$(jq -r '.pointInTimeRecoveryEnablement' <<<"$fs")"
+  expect "Firestore delete protection" "DELETE_PROTECTION_ENABLED" "$(jq -r '.deleteProtectionState' <<<"$fs")"
+  indexes=$(g firestore indexes composite list --database='(default)' --format=json)
+  expect "composite index on bets (user_id, created_at)" "user_id,created_at" \
+    "$(jq -r '[.[] | select(.name | contains("/collectionGroups/bets/")) | .fields[] | .fieldPath | select(. != "__name__")] | join(",")' <<<"$indexes")"
 fi
 
 # --- End to end -------------------------------------------------------------------
