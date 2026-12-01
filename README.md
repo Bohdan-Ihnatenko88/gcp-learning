@@ -19,6 +19,12 @@ Setup from scratch: [docs/SETUP.md](docs/SETUP.md).
 | [`databases/module-2/apis`](databases/module-2/apis) | Cloud SQL Admin and Secret Manager APIs | CI |
 | [`databases/module-2/cloud-sql-postgres`](databases/module-2/cloud-sql-postgres) | Cloud SQL PostgreSQL 17, private IP only, database `app`, postgres password in Secret Manager | CI |
 | [`databases/module-2/bastion`](databases/module-2/bastion) | VM `db-bastion` without an external IP, SSH through IAP, Cloud SQL Auth Proxy on `localhost:5432` | CI |
+| [`databases/module-3/alloydb`](databases/module-3/alloydb) | AlloyDB cluster, primary + read pool of 1 node, IAM login. **Off by default** | CI |
+| [`databases/module-5/redis`](databases/module-5/redis) | Memorystore Redis with AUTH and TLS, AUTH string in Secret Manager. **Off by default** | CI |
+| [`databases/module-5/memcached`](databases/module-5/memcached) | Memorystore Memcached, 1 node. **Off by default** | CI |
+| [`databases/module-6/spanner`](databases/module-6/spanner) | Spanner free trial instance, database `bets` with the course schema. **Off by default** | CI |
+| [`databases/module-6/firestore`](databases/module-6/firestore) | Firestore `(default)` in Native mode, PITR, composite index for `bets` | CI |
+| `databases/module-{3,5,6}/apis` | APIs for the databases above (free, always on) | CI |
 | [`modules/`](modules) | Terraform code the stacks above call | - |
 | [`root.hcl`](root.hcl) | Shared provider and GCS state backend for all stacks | - |
 | [`.github/workflows/`](.github/workflows) | `lint` and `plan` on PRs, `apply` after merge | - |
@@ -39,7 +45,9 @@ flowchart TD
     sql[("cloud-sql-postgres<br/>private IP from 10.20.0.0/20")]
     nat["cloud-nat<br/>router + NAT"]
     bastion["bastion<br/>VM, IAP SSH, Auth Proxy"]
-    db[("AlloyDB / Redis")]
+    alloy[("alloydb<br/>module-3")]
+    redis[("redis + memcached<br/>module-5")]
+    spanner[("spanner + firestore<br/>module-6")]
 
     seed --> boot
     boot -->|"CI can sign in"| apis
@@ -52,17 +60,56 @@ flowchart TD
     sql -->|connection_name| bastion
     nat -->|apt| bastion
     boot -->|db-bastion SA| bastion
-    psa -.->|next modules| db
+    psa -->|range_name| alloy
+    psa -->|range_name| redis
+    vpc -.->|"Google APIs, no PSA"| spanner
 
     classDef admin fill:#fde2e2,stroke:#c0392b
     classDef ci fill:#e3f1fd,stroke:#2471a3
     classDef planned stroke-dasharray: 5 5
     class seed,boot admin
     class apis,vpc,psa,apis2,sql,nat,bastion ci
-    class db planned
+    class alloy,redis planned
 ```
 
-Red: applied by an admin locally. Blue: applied by CI. Dashed: next course modules.
+Red: applied by an admin locally. Blue: applied by CI. Dashed outline: paid databases that are
+off by default. Spanner and Firestore are not in the VPC: they are reached through Google APIs
+(Private Google Access on the subnet).
+
+## Turning a database on and off
+
+Paid practice databases (AlloyDB, Redis, Memcached, Spanner) have a switch at the top of their
+`terragrunt.hcl`:
+
+```hcl
+locals {
+  deploy = false
+}
+```
+
+While it is `false`, an `exclude` block leaves the stack out of `terragrunt run --all`, so CI
+neither plans nor applies it. To practice:
+
+1. PR with `deploy = true`: the plan shows what will be created, apply creates it after approval.
+2. When done, delete the resources as `terraform-apply`. CI never destroys: `deploy = false`
+   only stops managing the stack.
+   ```bash
+   cd databases/module-3/alloydb
+   GOOGLE_IMPERSONATE_SERVICE_ACCOUNT=terraform-apply@gcp-learning-bohdan88.iam.gserviceaccount.com terragrunt destroy
+   ```
+3. PR with `deploy = false`.
+
+Practice stacks set `deletion_protection = false` so they can be torn down the same day; the
+modules default to `true`, as in production.
+
+Rough cost while on (europe-west2): AlloyDB ~$10/day, Redis BASIC 1 GB ~$1.5/day,
+Memcached 1 node ~$1.5/day, Spanner free trial $0 for 90 days.
+
+## Checking what was created
+
+[`scripts/verify.sh`](scripts/verify.sh) (`mise run verify`) checks every resource with
+`gcloud`, read-only: APIs, IAM, network, PSA, NAT, firewall, Cloud SQL settings, the bastion.
+`--e2e` also signs in to the bastion through IAP and runs `psql`.
 
 ## Connecting to Cloud SQL
 
@@ -89,6 +136,23 @@ GRANT CREATE ON SCHEMA public TO "db-bastion@gcp-learning-bohdan88.iam";
 ```
 
 In production such grants live in the application's migrations, not done by hand.
+
+### Other databases from the bastion
+
+```bash
+# AlloyDB: IAM login, the token is the password
+PGPASSWORD=$(gcloud auth print-access-token) psql "host=<primary_ip> sslmode=require dbname=postgres user=db-bastion@gcp-learning-bohdan88.iam"
+
+# Redis: AUTH string from Secret Manager, CA from the instance
+gcloud redis instances describe learning-redis --region europe-west2 --format='value(serverCaCerts[0].cert)' > ca.pem
+redis-cli -h <host> -p 6378 --tls --cacert ca.pem -a "$(gcloud secrets versions access latest --secret learning-redis-auth)"
+
+# Memcached: plain text protocol
+printf 'stats\r\nquit\r\n' | nc <node_ip> 11211
+
+# Spanner and Firestore: through Google APIs
+gcloud spanner databases execute-sql bets --instance learning-spanner --sql 'SELECT 1'
+```
 
 ## How a change gets applied
 

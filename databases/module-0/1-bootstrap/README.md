@@ -89,4 +89,6 @@ steps:
 
 The apply SA is granted only to a job with `environment: <apply_environment>`: its OIDC token
 has `sub = repo:<owner>/<repo>:environment:<name>`. Any other job, even on `main`, gets 403.
+Repositories with GitHub immutable subject claims use `repo:<owner>@<owner_id>/<repo>@<repo_id>`
+instead; set it in `github_sub_prefix` (`gh api repos/<owner>/<repo>/actions/oidc/customization/sub`).
 Required reviewers and the branch restriction are configured on the GitHub environment.

@@ -10,6 +10,12 @@ if ! command -v psql >/dev/null; then
   apt-get install -y "postgresql-client-${postgres_client_version}"
 fi
 
+# redis-cli (with TLS) for Memorystore Redis, nc for Memcached
+if ! command -v redis-cli >/dev/null || ! command -v nc >/dev/null; then
+  apt-get update
+  apt-get install -y redis-tools netcat-openbsd
+fi
+
 if ! cloud-sql-proxy --version 2>/dev/null | grep -qF "${trimprefix(proxy_version, "v")}"; then
   curl -fsSLo /tmp/cloud-sql-proxy \
     "https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/${proxy_version}/cloud-sql-proxy.linux.amd64"

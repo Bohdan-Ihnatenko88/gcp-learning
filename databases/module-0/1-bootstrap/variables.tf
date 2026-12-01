@@ -14,6 +14,17 @@ variable "repo" {
   type        = string
 }
 
+variable "github_sub_prefix" {
+  description = <<-EOT
+    Start of the GitHub OIDC sub claim, before ":environment:...". Repositories with
+    immutable subject claims use repo:<owner>@<owner_id>/<repo>@<repo_id>. Check with:
+    gh api repos/<owner>/<repo>/actions/oidc/customization/sub (sub_claim_prefix).
+    null = classic format repo:<owner>/<repo>
+  EOT
+  type        = string
+  default     = null
+}
+
 variable "apply_environment" {
   description = "GitHub environment whose jobs get terraform-apply. Name exactly as in Settings -> Environments"
   type        = string
@@ -48,7 +59,8 @@ variable "apply_roles" {
   type        = list(string)
   default = [
     "roles/serviceusage.serviceUsageAdmin",  # enable APIs
-    "roles/compute.networkAdmin",            # VPC, subnets, firewall, addresses, router, NAT
+    "roles/compute.networkAdmin",            # VPC, subnets, addresses, router, NAT (not firewall rules)
+    "roles/compute.securityAdmin",           # firewall rules
     "roles/compute.instanceAdmin.v1",        # VMs to connect to databases
     "roles/servicenetworking.networksAdmin", # Private Service Access
     "roles/cloudsql.admin",                  # Cloud SQL

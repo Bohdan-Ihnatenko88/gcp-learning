@@ -2,6 +2,8 @@ project      = "gcp-learning-xxxx"
 repo         = "your-login/gcp-learning"
 region       = "europe-west2"
 apply_environment = "Production"
+# sub_claim_prefix from: gh api repos/<owner>/<repo>/actions/oidc/customization/sub
+github_sub_prefix = "repo:your-login@12345/gcp-learning@67890"
 
 # In production these are groups: group:infra-devs@... and group:infra-admins@...
 plan_impersonators  = ["user:you@example.com"]

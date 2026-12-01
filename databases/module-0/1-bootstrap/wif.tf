@@ -46,5 +46,5 @@ resource "google_service_account_iam_member" "plan_wif" {
 resource "google_service_account_iam_member" "apply_wif" {
   service_account_id = google_service_account.apply.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "${local.wif_subject}/repo:${var.repo}:environment:${var.apply_environment}"
+  member             = "${local.wif_subject}/${coalesce(var.github_sub_prefix, "repo:${var.repo}")}:environment:${var.apply_environment}"
 }

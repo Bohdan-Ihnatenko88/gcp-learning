@@ -3,7 +3,8 @@
 # and Cloud SQL roles exist only at project level.
 
 # --- db-bastion: VM for connecting to databases ---------------------------
-# Runs the Cloud SQL Auth Proxy and signs in to Postgres as an IAM user.
+# Runs the Cloud SQL Auth Proxy and signs in to Postgres / AlloyDB as an IAM user.
+# Redis AUTH and Spanner access are granted on the resources in their modules.
 
 resource "google_service_account" "db_bastion" {
   account_id   = "db-bastion"
@@ -16,7 +17,11 @@ resource "google_project_iam_member" "db_bastion" {
   for_each = toset([
     "roles/cloudsql.client",       # connect through the Auth Proxy
     "roles/cloudsql.instanceUser", # IAM database authentication
-    "roles/logging.logWriter",     # VM logs to Cloud Logging
+    "roles/alloydb.client",        # AlloyDB connections
+    "roles/alloydb.databaseUser",  # AlloyDB IAM database authentication
+    "roles/serviceusage.serviceUsageConsumer",
+    "roles/datastore.user",    # Firestore reads and writes (no per-database IAM)
+    "roles/logging.logWriter", # VM logs to Cloud Logging
     "roles/monitoring.metricWriter",
   ])
 
