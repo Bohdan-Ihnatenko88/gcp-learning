@@ -27,7 +27,11 @@ env:
   TG_NO_COLOR: "true"
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "0"
-  TF_CLI_ARGS_plan: "-no-color"
+  # PR plans are speculative and never applied, so they do not take the state
+  # lock: otherwise a PR plan (e.g. Renovate rebasing after a merge) holds the
+  # lock while apply runs, and apply fails with "Error acquiring the state lock".
+  # The apply workflow keeps locking.
+  TF_CLI_ARGS_plan: "-no-color -lock=false"
 
 jobs:
   plan:
