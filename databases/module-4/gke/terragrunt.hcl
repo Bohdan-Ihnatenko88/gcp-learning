@@ -7,7 +7,7 @@ locals {
   # Paid while it exists: the Autopilot cluster fee is covered by the GKE free
   # tier (one cluster per billing account), pods are billed by their requests.
   # Set to true in a PR for a practice session; see README "Turning a database on and off".
-  deploy = false
+  deploy = true
 }
 
 # Leaves this stack out of `terragrunt run --all` (CI plan and apply) while deploy = false
