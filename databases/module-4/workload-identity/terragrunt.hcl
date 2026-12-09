@@ -6,7 +6,7 @@ include "root" {
 locals {
   # The workload pool PROJECT.svc.id.goog exists only while a cluster exists,
   # so this stack is on and off together with ../gke
-  deploy = false
+  deploy = true
 }
 
 exclude {
