@@ -1,0 +1,137 @@
+# Test application for module 4. In production these manifests live in the
+# application's repo and are deployed by Argo CD / Config Sync, not kubectl.
+#
+# What it shows:
+#   - Workload Identity: KSA app/app acts as GCP SA learning-app, no JSON keys
+#   - Cloud SQL: Auth Proxy sidecar signs in as learning-app (IAM), no password
+#   - Redis: AUTH string comes from Secret Manager through External Secrets
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: app
+  namespace: app
+  annotations:
+    # GCP SA to act as. The KSA -> GSA binding is in databases/module-4/workload-identity
+    iam.gke.io/gcp-service-account: learning-app@gcp-learning-bohdan88.iam.gserviceaccount.com
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: app
+  template:
+    metadata:
+      labels:
+        app: app
+    spec:
+      serviceAccountName: app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Native sidecar (restartPolicy: Always): starts before the app and
+        # stops after it, so the app never runs without a database connection
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.27.0
+          restartPolicy: Always
+          args:
+            - --private-ip
+            - --auto-iam-authn
+            - --structured-logs
+            - --port=5432
+            - --health-check
+            - --http-address=0.0.0.0
+            - gcp-learning-bohdan88:europe-west2:learning-pg
+          startupProbe:
+            httpGet:
+              path: /startup
+              port: 9090
+            periodSeconds: 1
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /liveness
+              port: 9090
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        # Stand-ins for the application: a psql client and a redis-cli client
+        - name: psql
+          image: postgres:17
+          command: ["sleep", "infinity"]
+          env:
+            - name: PGHOST
+              value: 127.0.0.1
+            - name: PGDATABASE
+              value: app
+            - name: PGUSER
+              value: learning-app@gcp-learning-bohdan88.iam
+            # Root filesystem is read-only: psql history goes to the writable /tmp
+            - name: HOME
+              value: /tmp
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+        - name: redis-cli
+          image: redis:7.2
+          command: ["sleep", "infinity"]
+          env:
+            # Kubernetes Secret created by External Secrets from Secret Manager
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: redis-auth
+                  key: REDIS_AUTH
+            - name: HOME
+              value: /tmp
+          volumeMounts:
+            - name: redis-ca
+              mountPath: /etc/redis-ca
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        # Server CA of Memorystore (public data, not a secret): see README step 4
+        - name: redis-ca
+          configMap:
+            name: redis-ca

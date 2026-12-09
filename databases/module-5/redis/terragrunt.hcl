@@ -61,6 +61,10 @@ inputs = {
   memory_size_gb = 1
   replica_count  = 0
 
-  # The bastion reads the AUTH string to run redis-cli
-  secret_accessors = ["serviceAccount:db-bastion@${include.root.locals.project}.iam.gserviceaccount.com"]
+  # Who reads the AUTH string: the bastion for redis-cli, the application in GKE
+  # through External Secrets (module-4)
+  secret_accessors = [
+    "serviceAccount:db-bastion@${include.root.locals.project}.iam.gserviceaccount.com",
+    "serviceAccount:learning-app@${include.root.locals.project}.iam.gserviceaccount.com",
+  ]
 }

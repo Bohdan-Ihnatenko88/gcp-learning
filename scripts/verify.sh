@@ -58,7 +58,7 @@ done
 
 # --- Bootstrap: service accounts and roles ----------------------------------
 section "Service accounts (1-bootstrap)"
-for sa in terraform-plan terraform-apply db-bastion; do
+for sa in terraform-plan terraform-apply db-bastion learning-app gke-nodes; do
   check "$sa exists" g iam service-accounts describe "${sa}@${PROJECT}.iam.gserviceaccount.com"
 done
 
@@ -69,7 +69,15 @@ for role in roles/cloudsql.client roles/cloudsql.instanceUser roles/alloydb.clie
   roles/datastore.user roles/logging.logWriter roles/monitoring.metricWriter; do
   if has_role "$role" "serviceAccount:$BASTION_SA"; then ok "db-bastion has $role"; else bad "db-bastion missing $role"; fi
 done
-for role in roles/compute.networkAdmin roles/compute.securityAdmin roles/cloudsql.admin; do
+for role in roles/cloudsql.client roles/cloudsql.instanceUser; do
+  if has_role "$role" "serviceAccount:learning-app@${PROJECT}.iam.gserviceaccount.com"; then ok "learning-app has $role"; else bad "learning-app missing $role"; fi
+done
+if has_role roles/container.defaultNodeServiceAccount "serviceAccount:gke-nodes@${PROJECT}.iam.gserviceaccount.com"; then
+  ok "gke-nodes has roles/container.defaultNodeServiceAccount"
+else
+  bad "gke-nodes missing roles/container.defaultNodeServiceAccount"
+fi
+for role in roles/compute.networkAdmin roles/compute.securityAdmin roles/cloudsql.admin roles/container.clusterAdmin; do
   if has_role "$role" "serviceAccount:terraform-apply@${PROJECT}.iam.gserviceaccount.com"; then
     ok "terraform-apply has $role"
   else
@@ -216,6 +224,32 @@ else
   indexes=$(g firestore indexes composite list --database='(default)' --format=json)
   expect "composite index on bets (user_id, created_at)" "user_id,created_at" \
     "$(jq -r '[.[] | select(.name | contains("/collectionGroups/bets/")) | .fields[] | .fieldPath | select(. != "__name__")] | join(",")' <<<"$indexes")"
+fi
+
+section "Access (module-4)"
+entitlement=$(g pam entitlements describe db-admin --location global --format=json)
+if [[ -z "$entitlement" ]]; then
+  skip "PAM entitlement db-admin not created (no organization or no db_operators in 1-bootstrap)"
+else
+  expect "PAM entitlement db-admin" "AVAILABLE" "$(jq -r '.state' <<<"$entitlement")"
+fi
+gke=$(g container clusters describe learning-gke --region "$REGION" --format=json)
+if [[ -z "$gke" ]]; then
+  skip "GKE not deployed (deploy = false)"
+else
+  expect "GKE state" "RUNNING" "$(jq -r '.status' <<<"$gke")"
+  expect "GKE Autopilot" "true" "$(jq -r '.autopilot.enabled' <<<"$gke")"
+  expect "GKE Workload Identity pool" "${PROJECT}.svc.id.goog" "$(jq -r '.workloadIdentityConfig.workloadPool' <<<"$gke")"
+  expect "GKE private nodes" "true" "$(jq -r '.privateClusterConfig.enablePrivateNodes' <<<"$gke")"
+  expect "GKE IP endpoints off (DNS endpoint only)" "false" "$(jq -r '.controlPlaneEndpointsConfig.ipEndpointsConfig.enabled' <<<"$gke")"
+  expect "GKE node SA" "gke-nodes@${PROJECT}.iam.gserviceaccount.com" "$(jq -r '.autoscaling.autoprovisioningNodePoolDefaults.serviceAccount' <<<"$gke")"
+  wi=$(g iam service-accounts get-iam-policy "learning-app@${PROJECT}.iam.gserviceaccount.com" --format=json)
+  if jq -e --arg m "serviceAccount:${PROJECT}.svc.id.goog[app/app]" \
+    '.bindings[] | select(.role == "roles/iam.workloadIdentityUser") | .members[] | select(. == $m)' <<<"$wi" >/dev/null; then
+    ok "KSA app/app can act as learning-app"
+  else
+    bad "KSA app/app has no workloadIdentityUser on learning-app"
+  fi
 fi
 
 # --- End to end -------------------------------------------------------------------

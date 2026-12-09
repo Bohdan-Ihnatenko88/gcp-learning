@@ -62,6 +62,7 @@ variable "apply_roles" {
     "roles/compute.networkAdmin",            # VPC, subnets, addresses, router, NAT (not firewall rules)
     "roles/compute.securityAdmin",           # firewall rules
     "roles/compute.instanceAdmin.v1",        # VMs to connect to databases
+    "roles/container.clusterAdmin",          # GKE clusters (not the objects inside them)
     "roles/servicenetworking.networksAdmin", # Private Service Access
     "roles/cloudsql.admin",                  # Cloud SQL
     "roles/alloydb.admin",                   # AlloyDB
@@ -88,4 +89,39 @@ variable "db_operators" {
   description = "Who can SSH to the database bastion through IAP: user:... / group:... In production, a group"
   type        = list(string)
   default     = []
+}
+
+variable "pam_org_number" {
+  description = <<-EOT
+    Organization number for Privileged Access Manager (pam.tf). PAM works only for
+    projects inside an organization. null = no PAM: standalone project.
+    gcloud organizations list --format='value(name)'
+  EOT
+  type        = string
+  default     = null
+}
+
+variable "jit_approvers" {
+  description = <<-EOT
+    Who approves JIT requests (pam.tf): user:... / group:... In production, a group
+    that does not include the requesters. Empty = no approval, the requester
+    activates the grant alone with a justification (one-person project).
+  EOT
+  type        = list(string)
+  default     = []
+}
+
+variable "jit_roles" {
+  description = "Roles a db_operator can request for a short time through PAM"
+  type        = list(string)
+  default = [
+    "roles/cloudsql.admin",               # failover, restore, flags
+    "roles/secretmanager.secretAccessor", # break-glass postgres password
+  ]
+}
+
+variable "jit_max_duration" {
+  description = "Longest grant a requester can ask for"
+  type        = string
+  default     = "3600s"
 }
