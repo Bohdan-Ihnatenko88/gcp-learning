@@ -19,8 +19,13 @@ resource "google_memcache_instance" "this" {
     memory_size_mb = var.node_memory_mb
   }
 
-  memcache_parameters {
-    params = var.params
+  # Only when there are params: an empty block is not returned by the API, so
+  # terraform would see it as missing and replace the instance on every apply
+  dynamic "memcache_parameters" {
+    for_each = length(var.params) > 0 ? [1] : []
+    content {
+      params = var.params
+    }
   }
 
   maintenance_policy {
@@ -28,7 +33,10 @@ resource "google_memcache_instance" "this" {
       day      = "SUNDAY"
       duration = "10800s"
       start_time {
-        hours = 3 # UTC
+        hours   = 3 # UTC
+        minutes = 0 # the API returns zeros, so they are set to avoid a diff
+        seconds = 0
+        nanos   = 0
       }
     }
   }
