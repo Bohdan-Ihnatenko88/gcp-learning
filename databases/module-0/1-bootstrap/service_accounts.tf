@@ -27,6 +27,21 @@ resource "google_project_iam_member" "plan" {
   member  = "serviceAccount:${google_service_account.plan.email}"
 }
 
+# Refresh of google_redis_instance reads the AUTH string (auth_string is a
+# computed attribute), and no predefined read-only role has that permission.
+# A custom role with exactly it, instead of redis.admin for a read-only SA.
+resource "google_project_iam_custom_role" "plan_extra" {
+  role_id     = "terraformPlanExtra"
+  title       = "Terraform plan: reads that viewer lacks"
+  permissions = ["redis.instances.getAuthString"]
+}
+
+resource "google_project_iam_member" "plan_extra" {
+  project = var.project
+  role    = google_project_iam_custom_role.plan_extra.id
+  member  = "serviceAccount:${google_service_account.plan.email}"
+}
+
 resource "google_project_iam_member" "apply" {
   for_each = toset(var.apply_roles)
 
