@@ -83,6 +83,7 @@ resource "google_alloydb_instance" "primary" {
   }
 
   query_insights_config {
+    query_plans_per_minute  = 5 # API default, set so plan shows no diff
     query_string_length     = 1024
     record_application_tags = true
     record_client_address   = true
@@ -161,6 +162,12 @@ resource "google_alloydb_user" "iam" {
   cluster   = google_alloydb_cluster.this.name
   user_id   = startswith(each.value, "serviceAccount:") ? trimsuffix(trimprefix(each.value, "serviceAccount:"), ".gserviceaccount.com") : trimprefix(each.value, "user:")
   user_type = "ALLOYDB_IAM_USER"
+
+  # AlloyDB adds the system role alloydbiamuser to every IAM user and refuses to
+  # revoke it. Grants inside the database belong to SQL migrations, not here.
+  lifecycle {
+    ignore_changes = [database_roles]
+  }
 
   depends_on = [google_alloydb_instance.primary]
 }
