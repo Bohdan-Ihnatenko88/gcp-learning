@@ -19,3 +19,11 @@ output "tfstate_bucket" {
 output "db_bastion_sa" {
   value = google_service_account.db_bastion.email
 }
+
+output "app_sa" {
+  value = google_service_account.app.email
+}
+
+output "gke_nodes_sa" {
+  value = google_service_account.gke_nodes.email
+}

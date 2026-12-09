@@ -3,3 +3,8 @@
 #
 # Example:
 # AVD-GCP-0029  # flow logs are not needed in the learning network and cost money
+
+# GKE (modules/gke-autopilot): IP endpoints of the control plane are disabled,
+# it is reachable only through the DNS endpoint, where every request is checked
+# by IAM. Authorized networks filter IP endpoints only, so there is nothing to filter.
+AVD-GCP-0061

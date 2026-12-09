@@ -16,4 +16,14 @@ resource "google_compute_subnetwork" "this" {
 
   # Access to Google APIs without an external IP
   private_ip_google_access = true
+
+  # Secondary ranges for GKE pods and services (VPC-native cluster). Declared
+  # here, not auto-created by GKE, so terraform owns the whole subnet.
+  dynamic "secondary_ip_range" {
+    for_each = var.secondary_ranges
+    content {
+      range_name    = secondary_ip_range.key
+      ip_cidr_range = secondary_ip_range.value
+    }
+  }
 }

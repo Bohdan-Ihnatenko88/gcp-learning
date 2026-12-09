@@ -54,3 +54,47 @@ resource "google_service_account_iam_member" "db_operators_bastion_user" {
   role               = "roles/iam.serviceAccountUser"
   member             = each.value
 }
+
+# --- learning-app: the application in GKE (module-4) ----------------------
+# Pods act as this SA through Workload Identity (stack module-4/workload-identity).
+# Signs in to Cloud SQL as an IAM user, reads only the secrets granted on them.
+
+resource "google_service_account" "app" {
+  account_id   = "learning-app"
+  display_name = "Course application in GKE"
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_project_iam_member" "app" {
+  for_each = toset([
+    "roles/cloudsql.client",       # Auth Proxy sidecar
+    "roles/cloudsql.instanceUser", # IAM database authentication
+  ])
+
+  project = var.project
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.app.email}"
+}
+
+# --- gke-nodes: SA of GKE nodes --------------------------------------------
+# Instead of the Compute default SA, which has Editor on the project. Nodes only
+# write logs and metrics and pull images; pods get their own SA via Workload Identity.
+
+resource "google_service_account" "gke_nodes" {
+  account_id   = "gke-nodes"
+  display_name = "GKE nodes"
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_project_iam_member" "gke_nodes" {
+  for_each = toset([
+    "roles/container.defaultNodeServiceAccount", # logs, metrics, autoscaling
+    "roles/artifactregistry.reader",             # pull images from Artifact Registry
+  ])
+
+  project = var.project
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.gke_nodes.email}"
+}

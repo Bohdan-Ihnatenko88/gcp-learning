@@ -17,3 +17,9 @@ variable "subnet_name" {
 variable "subnet_cidr" {
   type = string
 }
+
+variable "secondary_ranges" {
+  description = "Secondary ranges of the subnet: name => CIDR (GKE pods and services)"
+  type        = map(string)
+  default     = {}
+}

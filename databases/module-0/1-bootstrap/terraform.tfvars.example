@@ -15,3 +15,9 @@ enforce_no_sa_keys = false
 
 # SSH to the database bastion through IAP. Project owners have it anyway
 db_operators = ["user:you@example.com"]
+
+# JIT access (pam.tf): db_operators can request jit_roles for up to an hour.
+# PAM works only inside an organization: its number, or null for a standalone project
+pam_org_number = null
+# In production approvers are a separate group; empty = self-activation with a justification
+jit_approvers = []
