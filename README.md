@@ -11,7 +11,7 @@ Setup from scratch: [docs/SETUP.md](docs/SETUP.md).
 | Folder | Resources | Applied by |
 |---|---|---|
 | [`databases/module-0/0-seed`](databases/module-0/0-seed) | Project, billing link, budget alert | Admin, locally |
-| [`databases/module-0/1-bootstrap`](databases/module-0/1-bootstrap) | APIs, state bucket, `terraform-plan` / `terraform-apply` SAs, Workload Identity Federation, workload SAs (`db-bastion`, `learning-app`, `gke-nodes`), all project roles, PAM entitlement | Admin, locally |
+| [`databases/module-0/1-bootstrap`](databases/module-0/1-bootstrap) | APIs, state bucket, `terraform-plan` / `terraform-apply` SAs, Workload Identity Federation, workload SAs (`db-bastion`, `learning-app`, `gke-nodes`, `pg-exporter`, `grafana`), all project roles, PAM entitlement, alert channel | Admin, locally |
 | [`databases/module-1/apis`](databases/module-1/apis) | Compute, Service Networking and IAP APIs | CI |
 | [`databases/module-1/network`](databases/module-1/network) | VPC `learning-vpc`, subnet `10.10.0.0/24` with GKE ranges `10.100.0.0/16` (pods), `10.101.0.0/20` (services) | CI |
 | [`databases/module-1/cloud-nat`](databases/module-1/cloud-nat) | Cloud Router + NAT: outbound internet for VMs without an external IP | CI |
@@ -21,12 +21,14 @@ Setup from scratch: [docs/SETUP.md](docs/SETUP.md).
 | [`databases/module-2/bastion`](databases/module-2/bastion) | VM `db-bastion` without an external IP, SSH through IAP, Cloud SQL Auth Proxy on `localhost:5432` | CI |
 | [`databases/module-3/alloydb`](databases/module-3/alloydb) | AlloyDB cluster, primary + read pool of 1 node, IAM login. **Off by default** | CI |
 | [`databases/module-4`](databases/module-4) | GKE Autopilot, Workload Identity for the app, Postgres roles, JIT access. **Off by default**. Runbook in its README | CI + admin |
+| [`databases/module-7`](databases/module-7) | Alert policies and the "Postgres health" dashboard on Cloud Monitoring, postgres_exporter and Grafana in GKE. Runbook in its README | CI + admin |
 | [`databases/module-5/redis`](databases/module-5/redis) | Memorystore Redis with AUTH and TLS, AUTH string in Secret Manager. **Off by default** | CI |
 | [`databases/module-5/memcached`](databases/module-5/memcached) | Memorystore Memcached, 1 node. **Off by default** | CI |
 | [`databases/module-6/spanner`](databases/module-6/spanner) | Spanner free trial instance, database `bets` with the course schema. **Off by default** | CI |
 | [`databases/module-6/firestore`](databases/module-6/firestore) | Firestore `(default)` in Native mode, PITR, composite index for `bets` | CI |
 | `databases/module-{3,4,5,6}/apis` | APIs for the databases above (free, always on) | CI |
 | [`modules/`](modules) | Terraform code the stacks above call | - |
+| [`alerts/`](alerts), [`dashboards/`](dashboards) | Alert packs and dashboard JSON, data for `databases/module-7/monitoring` | - |
 | [`root.hcl`](root.hcl) | Shared provider and GCS state backend for all stacks | - |
 | [`.github/workflows/`](.github/workflows) | `lint` and `plan` on PRs, `apply` after merge | - |
 

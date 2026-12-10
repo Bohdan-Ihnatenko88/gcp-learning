@@ -27,3 +27,11 @@ output "app_sa" {
 output "gke_nodes_sa" {
   value = google_service_account.gke_nodes.email
 }
+
+output "pg_exporter_sa" {
+  value = google_service_account.pg_exporter.email
+}
+
+output "grafana_sa" {
+  value = google_service_account.grafana.email
+}

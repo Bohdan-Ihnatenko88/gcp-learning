@@ -63,6 +63,7 @@ variable "apply_roles" {
     "roles/compute.securityAdmin",           # firewall rules
     "roles/compute.instanceAdmin.v1",        # VMs to connect to databases
     "roles/container.clusterAdmin",          # GKE clusters (not the objects inside them)
+    "roles/monitoring.editor",               # alert policies and dashboards (module-7)
     "roles/servicenetworking.networksAdmin", # Private Service Access
     "roles/cloudsql.admin",                  # Cloud SQL
     "roles/alloydb.admin",                   # AlloyDB
@@ -124,4 +125,14 @@ variable "jit_max_duration" {
   description = "Longest grant a requester can ask for"
   type        = string
   default     = "3600s"
+}
+
+variable "alert_email" {
+  description = <<-EOT
+    Where database alerts go (monitoring.tf). In production a team mailbox or an
+    on-call tool (PagerDuty, Opsgenie), not a person. null = no channel, alerts
+    only show in the console.
+  EOT
+  type        = string
+  default     = null
 }

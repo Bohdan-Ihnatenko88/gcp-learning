@@ -1,0 +1,111 @@
+# postgres_exporter: what Cloud SQL metrics do not show (per-table dead tuples,
+# locks, XID age per database, long transactions). Google Managed Prometheus
+# scrapes it (PodMonitoring below) and stores the series in Cloud Monitoring as
+# prometheus.googleapis.com/pg_*: query them with PromQL in Metrics Explorer or Grafana.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pg-exporter
+  namespace: monitoring
+  annotations:
+    # Binding KSA -> GSA: databases/module-7/wi-pg-exporter
+    iam.gke.io/gcp-service-account: pg-exporter@gcp-learning-bohdan88.iam.gserviceaccount.com
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pg-exporter
+  namespace: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pg-exporter
+  template:
+    metadata:
+      labels:
+        app: pg-exporter
+    spec:
+      serviceAccountName: pg-exporter
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Signs in as pg-exporter with IAM: no password anywhere
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.27.0
+          restartPolicy: Always
+          args:
+            - --private-ip
+            - --auto-iam-authn
+            - --structured-logs
+            - --port=5432
+            - --health-check
+            - --http-address=0.0.0.0
+            - gcp-learning-bohdan88:europe-west2:learning-pg
+          startupProbe:
+            httpGet:
+              path: /startup
+              port: 9090
+            periodSeconds: 1
+            failureThreshold: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: postgres-exporter
+          image: quay.io/prometheus-community/postgres-exporter:v0.21.1
+          args:
+            # Off by default in the exporter, these are the course metrics
+            - --collector.database_wraparound # age(datfrozenxid) per database
+            - --collector.long_running_transactions
+            - --collector.stat_activity_autovacuum
+            # TLS and IAM are handled by the proxy on localhost
+            - --datasource.uri=127.0.0.1:5432/app?sslmode=disable
+          env:
+            # IAM user name; no DATA_SOURCE_PASS: the proxy signs in with a token
+            - name: DATA_SOURCE_USER
+              value: pg-exporter@gcp-learning-bohdan88.iam
+          ports:
+            - name: metrics
+              containerPort: 9187
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+# Google Managed Prometheus (on by default in Autopilot) scrapes the pod
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: pg-exporter
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: pg-exporter
+  endpoints:
+    - port: metrics
+      interval: 30s

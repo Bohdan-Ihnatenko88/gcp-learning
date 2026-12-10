@@ -58,7 +58,7 @@ done
 
 # --- Bootstrap: service accounts and roles ----------------------------------
 section "Service accounts (1-bootstrap)"
-for sa in terraform-plan terraform-apply db-bastion learning-app gke-nodes; do
+for sa in terraform-plan terraform-apply db-bastion learning-app gke-nodes pg-exporter grafana; do
   check "$sa exists" g iam service-accounts describe "${sa}@${PROJECT}.iam.gserviceaccount.com"
 done
 
@@ -77,7 +77,7 @@ if has_role roles/container.defaultNodeServiceAccount "serviceAccount:gke-nodes@
 else
   bad "gke-nodes missing roles/container.defaultNodeServiceAccount"
 fi
-for role in roles/compute.networkAdmin roles/compute.securityAdmin roles/cloudsql.admin roles/container.clusterAdmin; do
+for role in roles/compute.networkAdmin roles/compute.securityAdmin roles/cloudsql.admin roles/container.clusterAdmin roles/monitoring.editor; do
   if has_role "$role" "serviceAccount:terraform-apply@${PROJECT}.iam.gserviceaccount.com"; then
     ok "terraform-apply has $role"
   else
@@ -250,6 +250,25 @@ else
   else
     bad "KSA app/app has no workloadIdentityUser on learning-app"
   fi
+fi
+
+section "Monitoring (module-7)"
+policies=$(g monitoring policies list --format='value(displayName)')
+for p in "Cloud SQL instance is down" "Cloud SQL learning-pg: connections above 80% of max_connections" \
+  "Postgres transaction ID utilization above 50%" "Redis memory above 80%"; do
+  if grep -qxF "$p" <<<"$policies"; then ok "alert policy: $p"; else bad "alert policy missing: $p"; fi
+done
+if g monitoring dashboards list --format='value(displayName)' | grep -qx "Postgres health"; then
+  ok "dashboard Postgres health"
+else
+  bad "dashboard Postgres health missing"
+fi
+channels=$(curl -sf -H "Authorization: Bearer $(gcloud auth print-access-token 2>/dev/null)" \
+  "https://monitoring.googleapis.com/v3/projects/${PROJECT}/notificationChannels" | jq -r '.notificationChannels[]?.displayName')
+if grep -qx "db-alerts" <<<"$channels"; then
+  ok "notification channel db-alerts"
+else
+  skip "notification channel db-alerts not created (alert_email empty in 1-bootstrap)"
 fi
 
 # --- End to end -------------------------------------------------------------------

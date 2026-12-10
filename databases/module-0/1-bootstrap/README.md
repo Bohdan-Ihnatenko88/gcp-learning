@@ -27,7 +27,8 @@ use the same SAs. Audit Logs show who used an SA.
 | `apis.tf` | Enabled APIs |
 | `state.tf` | State bucket (versioning, 30-day cleanup of old versions) and SA access to it |
 | `service_accounts.tf` | `terraform-plan`, `terraform-apply`, their roles, impersonation |
-| `workloads.tf` | Workload SAs with project roles (`db-bastion`, `learning-app`, `gke-nodes`) and `db_operators` access to the bastion |
+| `workloads.tf` | Workload SAs with project roles (`db-bastion`, `learning-app`, `gke-nodes`, `pg-exporter`, `grafana`) and `db_operators` access to the bastion |
+| `monitoring.tf` | Notification channel `db-alerts` for database alerts (`alert_email`) |
 | `pam.tf` | JIT access: `db_operators` request `jit_roles` for up to an hour through Privileged Access Manager. Only inside an organization (`pam_org_number`) |
 | `wif.tf` | WIF pool and provider, which GitHub jobs can become which SA |
 | `org_policy.tf` | Ban on JSON keys (only for a project in an organization) |

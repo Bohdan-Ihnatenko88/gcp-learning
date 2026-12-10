@@ -10,6 +10,8 @@ on:
       - "mise.toml"
       - "databases/**"
       - "modules/**"
+      - "alerts/**" # alert packs read by databases/module-7/monitoring
+      - "dashboards/**"
       - "!databases/module-0/**" # admin stages, not run by CI
       - ".github/workflows/plan.yml"
 

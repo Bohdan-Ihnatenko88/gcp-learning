@@ -50,6 +50,7 @@ inputs = {
   iam_users = [
     "serviceAccount:db-bastion@${include.root.locals.project}.iam.gserviceaccount.com",
     "serviceAccount:learning-app@${include.root.locals.project}.iam.gserviceaccount.com",
+    "serviceAccount:pg-exporter@${include.root.locals.project}.iam.gserviceaccount.com", # module-7
   ]
 
   labels = {
