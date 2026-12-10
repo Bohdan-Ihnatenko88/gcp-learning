@@ -8,6 +8,7 @@ resource "google_project_service" "apis" {
       "sts.googleapis.com",            # WIF: exchanges the GitHub OIDC token
       "storage.googleapis.com",
       "privilegedaccessmanager.googleapis.com", # JIT access (pam.tf)
+      "monitoring.googleapis.com",              # alert channel (monitoring.tf)
     ],
     var.enforce_no_sa_keys ? ["orgpolicy.googleapis.com"] : [],
   ))

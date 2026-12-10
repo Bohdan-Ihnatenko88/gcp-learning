@@ -98,3 +98,42 @@ resource "google_project_iam_member" "gke_nodes" {
   role    = each.value
   member  = "serviceAccount:${google_service_account.gke_nodes.email}"
 }
+
+# --- pg-exporter: postgres_exporter in GKE (module-7) ---------------------
+# Signs in to Cloud SQL as an IAM user through the Auth Proxy; in the database
+# it has only pg_monitor (databases/module-7/sql).
+
+resource "google_service_account" "pg_exporter" {
+  account_id   = "pg-exporter"
+  display_name = "postgres_exporter in GKE"
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_project_iam_member" "pg_exporter" {
+  for_each = toset([
+    "roles/cloudsql.client",
+    "roles/cloudsql.instanceUser",
+  ])
+
+  project = var.project
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.pg_exporter.email}"
+}
+
+# --- grafana: Grafana in GKE (module-7) ------------------------------------
+# Reads Cloud Monitoring metrics (Cloud SQL, Redis, Managed Prometheus) through
+# Workload Identity, no key file in the data source.
+
+resource "google_service_account" "grafana" {
+  account_id   = "grafana"
+  display_name = "Grafana in GKE"
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_project_iam_member" "grafana" {
+  project = var.project
+  role    = "roles/monitoring.viewer"
+  member  = "serviceAccount:${google_service_account.grafana.email}"
+}

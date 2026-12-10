@@ -21,3 +21,6 @@ db_operators = ["user:you@example.com"]
 pam_org_number = null
 # In production approvers are a separate group; empty = self-activation with a justification
 jit_approvers = []
+
+# Database alerts (monitoring.tf). In production a team mailbox or PagerDuty
+alert_email = "you@example.com"
